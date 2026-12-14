@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>출퇴근</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#33409E">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="출퇴근">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{
+  --bg:#EDF0F4; --surface:#FFFFFF; --sunk:#F5F7FA; --ink:#16212C; --muted:#5B6876; --line:#D6DDE5;
+  --accent:#33409E; --accent-ink:#FFFFFF; --accent-soft:#E6E8F7;
+  --ok:#1D7A4E; --ok-soft:#E2F3EA; --late:#BF3329; --late-soft:#FBE7E4; --warn:#9A6512; --warn-soft:#FBF0DC;
+  --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0F141A; --surface:#18202A; --sunk:#131A22; --ink:#E5EAF0; --muted:#94A2B1; --line:#2A3542;
+  --accent:#9AA5FF; --accent-ink:#121633; --accent-soft:#252B52;
+  --ok:#5BCB93; --ok-soft:#173326; --late:#FF8476; --late-soft:#3A1D1B; --warn:#E9B65A; --warn-soft:#3A2D14;
+  color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5;-webkit-tap-highlight-color:transparent;
+  padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(32px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.app{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 2px}
+header b{font-size:18px}
+header span{font-size:13px;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px}
+.center{text-align:center;color:var(--muted)}
+h2{margin:0 0 4px;font-size:20px}
+.muted{color:var(--muted)} .small{font-size:13px}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);margin-top:14px}
+input{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--sunk);font-size:22px;letter-spacing:.15em;text-align:center;font-family:var(--f-mono)}
+.err{color:var(--late);font-size:14px;min-height:1.2em;margin:10px 0 0}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 16px;font-weight:500;width:100%}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);margin-top:10px}
+.btn:disabled{opacity:.55}
+.punch{text-align:center;padding:24px 20px}
+.who b{font-size:17px} .who span{margin-left:6px}
+.clock{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:clamp(46px,15vw,62px);font-weight:600;letter-spacing:-.02em;margin-top:12px;line-height:1.1}
+.date{color:var(--muted);font-size:14px}
+.status{margin:14px auto 0;display:inline-flex;gap:6px;align-items:center;font-size:14px;padding:5px 12px;border-radius:999px;background:var(--sunk)}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.status.working{background:var(--ok-soft)} .status.working i{background:var(--ok)}
+.status.done{background:var(--accent-soft)} .status.done i{background:var(--accent)}
+.actions{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+.big{font-size:21px;font-weight:700;padding:20px;border-radius:16px;border:0;width:100%}
+.big.in{background:var(--accent);color:var(--accent-ink)}
+.big.out{background:var(--ink);color:var(--bg)}
+.big:active{transform:scale(.99)}
+.confirm{display:flex;gap:8px}
+.confirm .btn{flex:1}
+.confirm .go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px;border-top:1px dashed var(--line);padding-top:16px}
+.slots div{display:flex;flex-direction:column}
+.slots .lbl{font-size:12px;color:var(--muted)}
+.slots .val{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:19px;font-weight:600}
+.late{color:var(--late)}
+.loc{display:flex;gap:12px;align-items:flex-start}
+.pin{flex:none;width:36px;height:36px;border-radius:50%;background:var(--accent-soft);display:grid;place-items:center}
+.pin svg{width:18px;height:18px;fill:var(--accent)}
+.loc.bad .pin{background:var(--late-soft)} .loc.bad .pin svg{fill:var(--late)}
+.loc.warn .pin{background:var(--warn-soft)} .loc.warn .pin svg{fill:var(--warn)}
+.loc.good .pin{background:var(--ok-soft)} .loc.good .pin svg{fill:var(--ok)}
+.loc b{display:block;font-weight:500}
+.sum{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sum div{display:flex;flex-direction:column}
+.sum b{font-family:var(--f-mono);font-size:20px;font-variant-numeric:tabular-nums}
+.tip{background:var(--sunk);border-style:dashed;font-size:14px}
+.tip ul{margin:6px 0 8px;padding-left:18px}
+.inapp{border:2px solid var(--accent);font-size:14px}
+.inapp h2{margin:0 0 6px;font-size:17px}
+.inapp p{margin:0 0 4px}
+a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
+.tip.big{border:2px solid var(--accent);border-style:solid;background:var(--surface)}
+.tip ol{margin:8px 0 10px;padding-left:20px;line-height:1.7}
+.tip .ico{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-weight:700;background:var(--sunk)}
+.linkbtn{border:0;background:none;color:var(--accent);padding:0;text-decoration:underline;font-size:13px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);
+  border-radius:12px;padding:13px 16px;z-index:9;max-width:calc(100% - 32px);font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.toast.ok{background:var(--ok);color:#fff}
+.toast.bad{background:var(--late);color:#fff}
+.pane{display:flex;flex-direction:column;gap:14px}
+.sitebox{display:flex;flex-direction:column;gap:10px;text-align:left;background:var(--warn-soft);border-radius:14px;padding:14px}
+.sitebox p{margin:0;font-size:14px}
+.sitebox label{margin-top:0;color:var(--ink)}
+.sitebox input{font-family:var(--f-body);font-size:16px;letter-spacing:0;text-align:left;padding:12px;background:var(--surface)}
+.req{padding:14px 20px}
+.req form label{color:var(--ink)}
+.req input,.req select{font-family:var(--f-body);font-size:16px;letter-spacing:0;text-align:left;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);color:var(--ink);width:100%}
+.req input[type=checkbox]{width:auto}
+.rgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.rgrid label:first-child{grid-column:1 / -1}
+.req label.chk{flex-direction:row;align-items:center;gap:8px;grid-column:1 / -1}
+.rlist{margin-top:10px;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.rlist div{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:6px}
+.rs{font-size:12px;padding:1px 8px;border-radius:9px;background:var(--sunk);color:var(--muted);flex:none}
+.rs.ok{background:var(--ok-soft);color:var(--ok)} .rs.no{background:var(--late-soft);color:var(--late)} .rs.wait{background:var(--warn-soft);color:var(--warn)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><b id="company">출퇴근</b><span id="dateLbl"></span></header>
+
+  <section id="inapp" class="card inapp" hidden>
+    <h2 id="inappTitle">카카오톡 안에서 열렸어요</h2>
+    <p>여기서는 등록이 유지되지 않습니다. 아래 버튼을 눌러 <b id="inappBrowser">기본 브라우저</b>로 여세요.</p>
+    <a class="btn primary" id="inappGo" target="_top" href="#" hidden>브라우저로 열기</a>
+    <button class="btn" type="button" id="inappCopy" style="margin-top:8px">링크 복사</button>
+    <p class="muted small" id="inappHelp" style="margin-top:8px"></p>
+    <button class="linkbtn" type="button" id="inappSkip">그래도 여기서 계속하기</button>
+  </section>
+
+  <section id="vLoading" class="card center">불러오는 중…</section>
+
+  <section id="vError" class="card" hidden>
+    <h2>연결하지 못했습니다</h2>
+    <p class="muted" id="errText">인터넷 연결을 확인한 뒤 다시 시도해 주세요.</p>
+    <button class="btn primary" type="button" onclick="boot()">다시 시도</button>
+  </section>
+
+  <section id="iosFirst" class="card tip big" hidden>
+    <b>아이폰은 먼저 홈 화면에 추가하세요</b>
+    <ol>
+      <li id="iosStep1">화면 맨 아래 가운데 <span class="ico">공유 □↑</span> 버튼을 누르세요.</li>
+      <li>목록을 위로 올려 <b>홈 화면에 추가</b> → <b>추가</b>를 누르세요.</li>
+      <li>홈 화면에 생긴 <b>출퇴근</b> 아이콘을 눌러 열고, 거기서 등록하세요.</li>
+    </ol>
+    <p class="muted small" style="margin:0 0 6px">아이폰은 Safari와 홈 화면 앱의 저장 공간이 따로라서, 여기서 등록하면 아이콘에서 다시 등록해야 합니다.</p>
+    <button class="linkbtn" type="button" id="iosSkip">아이콘 없이 여기서 등록하기</button>
+  </section>
+
+  <section id="vReg" class="card" hidden>
+    <h2>휴대폰 등록</h2>
+    <p class="muted small" style="margin:0">관리자에게 받은 직원코드와 등록번호를 입력하세요. 한 번 등록하면 이 휴대폰에서만 출퇴근할 수 있습니다.</p>
+    <form id="regForm">
+      <label for="code">직원코드<input id="code" inputmode="numeric" autocomplete="off" maxlength="12" required></label>
+      <label for="pin">등록번호 (6자리)<input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
+      <p class="err" id="regErr"></p>
+      <button class="btn primary" type="submit" id="regBtn">등록하기</button>
+    </form>
+  </section>
+
+  <section id="vMain" class="pane" hidden>
+    <div class="card punch">
+      <div class="who"><b id="name"></b><span id="dept" class="muted small"></span></div>
+      <div class="clock" id="clock">--:--:--</div>
+      <div class="date" id="clockDate"></div>
+      <div class="status" id="status"><i></i><span id="statusText"></span></div>
+      <div class="actions" id="actions"></div>
+      <div class="slots">
+        <div><span class="lbl">출근</span><span class="val" id="slIn">—</span></div>
+        <div><span class="lbl">퇴근</span><span class="val" id="slOut">—</span></div>
+        <div><span class="lbl">근무</span><span class="val" id="slWork">—</span></div>
+      </div>
+    </div>
+
+    <div class="card loc" id="locCard">
+      <div class="pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></div>
+      <div><b id="locTitle">위치 확인</b><span class="muted small" id="locText"></span></div>
+    </div>
+
+    <div class="card">
+      <div class="muted small" style="margin-bottom:8px">이번 달</div>
+      <div class="sum">
+        <div><span class="muted small">출근일</span><b id="mDays">0</b></div>
+        <div><span class="muted small">총 근무</span><b id="mTotal">0:00</b></div>
+        <div><span class="muted small">지각</span><b id="mLate">0</b></div>
+      </div>
+    </div>
+
+    <div class="card req">
+      <button type="button" class="linkbtn" id="reqOpen">출퇴근을 깜빡했나요? 기록 정정 요청</button>
+      <form id="reqForm" hidden autocomplete="off">
+        <p class="muted small" style="margin:0 0 4px">관리자가 승인하면 기록에 반영됩니다. 최근 31일 안의 기록만 요청할 수 있습니다.</p>
+        <div class="rgrid">
+          <label>근무일<input type="date" id="rDay" required></label>
+          <label>구분<select id="rType"><option>출근</option><option>퇴근</option></select></label>
+          <label>실제 시각<input type="time" id="rTime" required></label>
+          <label class="chk" id="rNextBox" hidden><input type="checkbox" id="rNext"> 다음날 (야간 근무 퇴근)</label>
+        </div>
+        <label>사유<input type="text" id="rReason" maxlength="60" placeholder="예: 휴대폰 배터리가 꺼져서 못 찍음" required></label>
+        <div class="confirm" style="margin-top:12px">
+          <button type="button" class="btn" id="reqCancel">닫기</button>
+          <button type="submit" class="btn go" id="reqSend">요청 보내기</button>
+        </div>
+      </form>
+      <div id="reqList"></div>
+    </div>
+
+    <div class="card tip" id="tip" hidden>
+      <b id="tipTitle">홈 화면에 앱 아이콘 만들기</b>
+      <div id="tipBody"></div>
+      <button class="btn primary" type="button" id="installBtn" hidden style="margin:0 0 10px">📲 앱 설치하기</button>
+      <button class="linkbtn" type="button" id="tipClose">아이콘을 만들었어요, 닫기</button>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+var KEY = 'att_gps_token';
+var token = null, st = null, offset = 0, busy = false, confirming = false;
+var sitePending = null;   // 근무지 밖 외근: {type, pos, msg, text}
+var $ = function (id) { return document.getElementById(id); };
+var WD = ['일', '월', '화', '수', '목', '금', '토'];
+function pad(n) { return ('0' + n).slice(-2); }
+function kst(ms) { return new Date((ms || (Date.now() + offset)) + 9 * 3600e3); } // use getUTC*
+function fmtDur(m) { return m == null ? '—' : Math.floor(m / 60) + ':' + pad(Math.round(m) % 60); }
+
+function store(v) {
+  try {
+    if (v === undefined) return localStorage.getItem(KEY);
+    if (v === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, v);
+  } catch (e) { return null; }
+}
+/* 두 가지 방식: 구글 웹앱 안(google.script.run) / 설치형 앱(config.js의 주소로 fetch) */
+var GAS = !!(window.google && google.script && google.script.run);
+var API_URL = window.ATT_API_URL || '';
+function call(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  if (GAS) return new Promise(function (res, rej) {
+    var r = google.script.run.withSuccessHandler(res).withFailureHandler(rej);
+    r[fn].apply(r, args);
+  });
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(API_URL)) {
+    return Promise.reject(new Error('앱 설정(config.js)에 구글 웹앱 주소가 없습니다. 관리자에게 알려 주세요.'));
+  }
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify({ app: fn.replace(/^api_/, ''), args: args }) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.msg || '서버 오류'); return j.data; });
+}
+function show(view) {
+  ['vLoading', 'vError', 'vReg', 'vMain'].forEach(function (v) { $(v).hidden = v !== view; });
+  if (view !== 'vReg') $('iosFirst').hidden = true;
+}
+var toastT = null;
+function toast(msg, kind) {
+  var t = $('toast');
+  t.textContent = msg; t.className = 'toast ' + (kind || ''); t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 4500);
+}
+function fail(e) {
+  console.error(e);
+  $('errText').textContent = '서버와 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+  show('vError');
+}
+function setLoc(kind, title, text) {
+  $('locCard').className = 'card loc' + (kind ? ' ' + kind : '');
+  $('locTitle').textContent = title;
+  $('locText').textContent = text || '';
+}
+
+/* ── 화면 ── */
+function stateOf() {
+  var s = st.shift;
+  if (s.in && !s.out) return 'working';
+  if (s.in && s.out) return 'done';
+  return 'none';
+}
+function liveWork() {
+  var s = st.shift;
+  if (!s.inMs) return null;
+  if (s.out) return s.workMin;
+  var span = (Date.now() + offset - s.inMs) / 60000;
+  var brk = st.autoBreak ? (span >= 540 ? 60 : span >= 270 ? 30 : 0) : 0;
+  return Math.max(0, Math.round(span - brk));
+}
+function render() {
+  if (!st) return;
+  $('company').textContent = st.company;
+  $('name').textContent = st.name;
+  $('dept').textContent = st.dept || '';
+  var s = st.shift, k = stateOf();
+  $('status').className = 'status ' + (k === 'none' ? '' : k);
+  $('statusText').textContent = k === 'none' ? '아직 출근 전' :
+    k === 'done' ? '오늘 근무 완료' :
+    s.overnight ? '근무 중 · 어제 출근' : (s.late ? '근무 중 · 지각' : '근무 중');
+  var fIn = k !== 'none' && String(s.place).indexOf('외근') === 0;
+  var fOut = k === 'done' && String(s.outPlace).indexOf('외근') === 0;
+  if (fIn || fOut) $('statusText').textContent += ' · ' + (fIn && fOut ? '외근 출퇴근' : fIn ? '외근 출근' : '외근 퇴근');
+  if (k === 'done' && s.early) $('statusText').textContent += ' · 조퇴';
+  if (st.leaveToday) $('statusText').textContent += ' · 오늘 ' + st.leaveToday;
+
+  var a = $('actions');
+  a.innerHTML = '';
+  function btn(cls, text, fn) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = cls; b.textContent = text; b.disabled = busy; b.onclick = fn;
+    a.appendChild(b); return b;
+  }
+  if (busy) { btn(k === 'working' || k === 'done' ? 'big out' : 'big in', sitePending ? '기록 중…' : '위치 확인 중…', null); }
+  else if (sitePending) {
+    var box = document.createElement('div'); box.className = 'sitebox';
+    var p = document.createElement('p'); p.textContent = sitePending.msg; box.appendChild(p);
+    var lb = document.createElement('label'); lb.textContent = '현장명 (거래처·현장)';
+    var inp = document.createElement('input'); inp.type = 'text'; inp.id = 'site'; inp.maxLength = 60; inp.autocomplete = 'off';
+    inp.placeholder = '예: ○○건설 의정부 현장'; inp.value = sitePending.text || '';
+    inp.oninput = function () { sitePending.text = inp.value; };
+    lb.appendChild(inp); box.appendChild(lb);
+    var why = null;
+    if (sitePending.needReason) {
+      var lb2 = document.createElement('label'); lb2.textContent = '조퇴 사유';
+      why = document.createElement('input'); why.type = 'text'; why.id = 'reason'; why.maxLength = 60; why.autocomplete = 'off';
+      why.placeholder = '예: 병원 진료, 개인 사정'; why.value = sitePending.reason || '';
+      why.oninput = function () { sitePending.reason = why.value; };
+      lb2.appendChild(why); box.appendChild(lb2);
+    }
+    var row2 = document.createElement('div'); row2.className = 'confirm';
+    var x1 = document.createElement('button'); x1.type = 'button'; x1.className = 'btn'; x1.textContent = '취소';
+    x1.onclick = function () { sitePending = null; setLoc('', '', ''); $('locCard').className = 'card loc'; render(); };
+    var x2 = document.createElement('button'); x2.type = 'button'; x2.className = 'btn go';
+    x2.textContent = sitePending.needReason ? '외근 조퇴 기록' : '외근 ' + sitePending.type + ' 기록';
+    x2.onclick = function () {
+      var v = inp.value.trim();
+      if (!v) { inp.focus(); toast('현장명을 입력해 주세요', 'bad'); return; }
+      var w = why ? why.value.trim() : '';
+      if (why && !w) { why.focus(); toast('조퇴 사유를 입력해 주세요', 'bad'); return; }
+      punch(sitePending.type, v, w);
+    };
+    row2.appendChild(x1); row2.appendChild(x2); box.appendChild(row2);
+    a.appendChild(box);
+    setTimeout(function () { if (!inp.value) inp.focus(); }, 0);
+  }
+  else if (confirming) {
+    var row = document.createElement('div'); row.className = 'confirm';
+    var c1 = document.createElement('button'); c1.type = 'button'; c1.className = 'btn'; c1.textContent = '취소';
+    c1.onclick = function () { confirming = false; render(); };
+    var c2 = document.createElement('button'); c2.type = 'button'; c2.className = 'btn go'; c2.textContent = '퇴근 기록';
+    c2.onclick = function () { confirming = false; punch('퇴근'); };
+    row.appendChild(c1); row.appendChild(c2); a.appendChild(row);
+  }
+  else if (k === 'none') btn('big in', '출근하기', function () { punch('출근'); });
+  else if (k === 'working') btn('big out', '퇴근하기', function () { confirming = true; render(); });
+  else btn('btn', '지금 시각으로 퇴근 다시 기록', function () { confirming = true; render(); });
+
+  $('slIn').textContent = s.in || '—';
+  $('slIn').className = 'val' + (s.late ? ' late' : '');
+  $('slOut').textContent = s.out || '—';
+  $('slWork').textContent = s.in ? fmtDur(liveWork()) : '—';
+
+  $('mDays').textContent = st.month.days;
+  $('mTotal').textContent = fmtDur(st.month.totalMin);
+  $('mLate').textContent = st.month.late;
+  $('mLate').className = st.month.late ? 'late' : '';
+
+  renderReqs();
+
+  if ($('locCard').className === 'card loc') {
+    var names = st.places.map(function (p) { return p.name + ' (반경 ' + p.radius + 'm)'; }).join(', ');
+    setLoc('', '근무지', (names ? '버튼을 누르면 현재 위치가 ' + names + ' 안인지 확인합니다.' : '관리자가 아직 근무지를 등록하지 않았습니다.') +
+      (st.field ? ' 외근 가능 직원이라 근무지 밖에서는 현장명을 입력하면 외근으로 기록됩니다.' : ''));
+  }
+}
+function tick() {
+  var d = kst();
+  $('clock').textContent = pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds());
+  $('clockDate').textContent = d.getUTCFullYear() + '년 ' + (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + WD[d.getUTCDay()] + '요일';
+  $('dateLbl').textContent = (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 (' + WD[d.getUTCDay()] + ')';
+  if (st && d.getUTCSeconds() === 0) $('slWork').textContent = st.shift.in ? fmtDur(liveWork()) : '—';
+}
+
+/* ── GPS ── */
+function getPos() {
+  return new Promise(function (res, rej) {
+    if (!navigator.geolocation) return rej({ code: 0 });
+    navigator.geolocation.getCurrentPosition(function (p) {
+      res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
+    }, rej, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+}
+function geoMsg(e) {
+  if (e && e.code === 1) return '위치 권한이 꺼져 있습니다. 휴대폰 설정에서 브라우저(Safari/Chrome)의 위치 접근을 허용하고, 이 페이지에서 위치 요청이 뜨면 "허용"을 눌러 주세요.';
+  if (e && e.code === 2) return '현재 위치를 찾을 수 없습니다. 휴대폰의 위치(GPS)가 켜져 있는지 확인해 주세요.';
+  if (e && e.code === 3) return '위치 확인이 오래 걸리고 있습니다. 창가나 실외에서 다시 시도해 주세요.';
+  return '이 브라우저에서는 위치를 확인할 수 없습니다. Chrome 또는 Safari로 열어 주세요.';
+}
+
+function punch(type, site, reason) {
+  if (busy) return;
+  busy = true; render();
+  // 외근 현장명을 입력해 다시 보낼 때는 처음 받은 위치를 그대로 씁니다
+  var where = site && sitePending ? Promise.resolve(sitePending.pos) : getPos();
+  if (!site) setLoc('', '위치 확인 중…', 'GPS 신호를 받고 있습니다.');
+  where.then(function (pos) {
+    setLoc('', '기록 중…', site ? '외근 현장: ' + site : '현재 위치 오차 약 ' + Math.round(pos.acc) + 'm');
+    return call('api_punch', token, type, pos, site || '', reason || '').then(function (r) { if (r) r._pos = pos; return r; });
+  }, function (e) {
+    var m = geoMsg(e); setLoc('bad', '위치를 확인하지 못했습니다', m); toast('위치를 확인하지 못했습니다', 'bad');
+    return null;
+  }).then(function (r) {
+    if (!r) return;
+    if (r.serverNow) offset = r.serverNow - Date.now();
+    if (r.status) st = r.status;
+    if (r.needSite) {
+      sitePending = { type: type, pos: r._pos, msg: r.msg, needReason: !!r.needReason,
+        text: sitePending ? sitePending.text : '', reason: sitePending ? sitePending.reason : '' };
+      if (r.needReason) setLoc('warn', '퇴근 기준 전 외근 퇴근', '현장명과 조퇴 사유를 입력하면 조퇴로 기록됩니다.');
+      else setLoc('warn', '근무지 밖입니다', '현장명을 입력하면 외근 ' + type + '으로 기록됩니다.');
+      return;
+    }
+    sitePending = null;
+    if (r.ok) { setLoc('good', type + ' 완료', r.msg); toast(r.msg, 'ok'); }
+    else if (r.unregistered) { store(null); token = null; regView(); $('regErr').textContent = r.msg; }
+    else { setLoc('bad', type + ' 기록 안 됨', r.msg); toast(type + ' 기록 안 됨', 'bad'); }
+  }).catch(function (e) {
+    console.error(e); setLoc('bad', '기록하지 못했습니다', '인터넷 연결을 확인한 뒤 다시 눌러 주세요.'); toast('기록하지 못했습니다', 'bad');
+  }).then(function () { busy = false; render(); });
+}
+
+/* ── 등록 ── */
+$('regForm').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var code = $('code').value.trim();
+  var pin = $('pin').value.replace(/\D/g, '');
+  if (!code) return;
+  if (pin.length !== 6) { $('regErr').textContent = '등록번호 6자리를 입력해 주세요.'; $('pin').focus(); return; }
+  $('regBtn').disabled = true; $('regErr').textContent = '';
+  call('api_register', code, pin).then(function (r) {
+    if (!r.ok) { $('regErr').textContent = r.msg; $('pin').value = ''; return; }
+    $('pin').value = '';
+    token = r.token; store(token);
+    if (store() !== token) toast('이 브라우저는 등록 정보를 저장하지 못합니다. 사생활 보호(시크릿) 모드를 끄고 열어 주세요.', 'bad');
+    offset = r.serverNow - Date.now(); st = r.status;
+    show('vMain'); render(); showTip();
+    toast('등록했습니다. 이제 출근하기를 누르면 됩니다.', 'ok');
+  }).catch(function (e) { console.error(e); $('regErr').textContent = '서버와 연결하지 못했습니다. 다시 시도해 주세요.'; })
+    .then(function () { $('regBtn').disabled = false; });
+});
+
+/* ── 정정 요청 ── */
+function renderReqs() {
+  var list = (st && st.requests) || [], box = $('reqList');
+  box.innerHTML = '';
+  if (!list.length) return;
+  var wrap = document.createElement('div'); wrap.className = 'rlist';
+  var t = document.createElement('span'); t.className = 'muted small'; t.textContent = '내 정정 요청'; wrap.appendChild(t);
+  list.forEach(function (r) {
+    var row = document.createElement('div');
+    var a = document.createElement('span');
+    a.textContent = r.day.slice(5).replace('-', '/') + ' ' + r.type + ' ' + r.time + (r.nextDay ? '(다음날)' : '') + (r.note ? ' · ' + r.note : '');
+    var b = document.createElement('span');
+    b.className = 'rs ' + (r.state === '승인' ? 'ok' : r.state === '반려' ? 'no' : 'wait');
+    b.textContent = r.state === '대기' ? '확인 중' : r.state;
+    row.appendChild(a); row.appendChild(b); wrap.appendChild(row);
+  });
+  box.appendChild(wrap);
+}
+$('reqOpen').onclick = function () {
+  var f = $('reqForm');
+  f.hidden = !f.hidden;
+  if (!f.hidden && st) {
+    var today = st.today || '';
+    $('rDay').max = today;
+    if (today) $('rDay').min = new Date(new Date(today + 'T12:00:00Z').getTime() - 31 * 864e5).toISOString().slice(0, 10);
+    if (!$('rDay').value) $('rDay').value = today;
+    $('rType').value = st.shift.in && !st.shift.out ? '퇴근' : '출근';
+    $('rType').onchange();
+  }
+};
+$('reqCancel').onclick = function () { $('reqForm').hidden = true; };
+$('rType').onchange = function () { $('rNextBox').hidden = $('rType').value !== '퇴근'; if ($('rNextBox').hidden) $('rNext').checked = false; };
+$('reqForm').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var q = { day: $('rDay').value, type: $('rType').value, time: $('rTime').value, nextDay: $('rNext').checked, reason: $('rReason').value.trim() };
+  if (!q.reason) { $('rReason').focus(); toast('사유를 적어 주세요', 'bad'); return; }
+  $('reqSend').disabled = true;
+  call('api_request', token, q).then(function (r) {
+    if (r.unregistered) { store(null); token = null; regView(); $('regErr').textContent = r.msg; return; }
+    if (!r.ok) { toast(r.msg, 'bad'); return; }
+    st.requests = r.requests; renderReqs();
+    $('reqForm').hidden = true; $('rReason').value = ''; $('rTime').value = '';
+    toast(r.msg, 'ok');
+  }).catch(function () { toast('요청하지 못했습니다. 인터넷 연결을 확인해 주세요.', 'bad'); })
+    .then(function () { $('reqSend').disabled = false; });
+});
+
+/* ── 휴대폰 종류·브라우저 알아보기 ── */
+var UA = navigator.userAgent || '';
+var IOS = /iPhone|iPad|iPod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+var ANDROID = /Android/i.test(UA);
+var KAKAO = /KAKAOTALK/i.test(UA);
+var INAPP = KAKAO || /NAVER\(inapp|Instagram|FBAN|FBAV|FB_IAB|Line\/|DaumApps|everytimeApp|BAND\/|; wv\)/i.test(UA);
+var SAMSUNG = /SamsungBrowser/i.test(UA);
+var IOS_OTHER = IOS && /CriOS|FxiOS|EdgiOS|Whale|NAVER/i.test(UA);   // 아이폰의 크롬·웨일 등
+var standalone = (window.navigator.standalone === true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+var inappSkipped = false;
+
+function copyLink(url) {
+  var done = function (ok) { toast(ok ? '링크를 복사했습니다. ' + (IOS ? 'Safari' : '크롬') + ' 주소창에 붙여 넣으세요.' : '복사하지 못했습니다. 링크를 길게 눌러 복사하세요.', ok ? 'ok' : 'bad'); };
+  var fallback = function () {
+    var ta = document.createElement('textarea'); ta.value = url; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; document.body.appendChild(ta); ta.select();
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove(); return ok;
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { done(true); }, function () { done(fallback()); });
+  else done(fallback());
+}
+function setupInapp() {
+  if (!INAPP || inappSkipped) { $('inapp').hidden = true; return; }
+  var br = IOS ? 'Safari(사파리)' : SAMSUNG ? '인터넷' : '크롬';
+  $('inappTitle').textContent = KAKAO ? '카카오톡 안에서 열렸어요' : '앱 안의 브라우저에서 열렸어요';
+  $('inappBrowser').textContent = IOS ? 'Safari(사파리)' : '크롬';
+  $('inapp').hidden = false;
+  $('regForm').hidden = true; $('iosFirst').hidden = true;
+  var getUrl = GAS ? call('api_appUrl') : Promise.resolve(location.href.split('#')[0].split('?')[0]);
+  getUrl.then(function (url) {
+    if (!url) return;
+    var go = $('inappGo');
+    if (KAKAO) go.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
+    else if (ANDROID) go.href = 'intent://' + url.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
+    if (KAKAO || ANDROID) { go.textContent = IOS ? 'Safari로 열기' : '크롬으로 열기'; go.hidden = false; }
+    $('inappCopy').onclick = function () { copyLink(url); };
+    $('inappHelp').innerHTML = (KAKAO || ANDROID)
+      ? '버튼이 안 되면: 화면 오른쪽 ' + (IOS ? '아래' : '위') + ' <b>⋮ 또는 공유</b> 메뉴 → <b>다른 브라우저로 열기</b>' + (IOS ? '(Safari로 열기)' : '')
+      : '오른쪽 위(또는 아래) 메뉴 → <b>' + (IOS ? 'Safari로 열기' : '브라우저로 열기') + '</b>를 누르거나, [링크 복사] 후 ' + br + '에 붙여 넣으세요.';
+  }).catch(function () {});
+}
+$('inappSkip').onclick = function () {
+  if (!confirm('여기서 등록하면 카카오톡을 닫았을 때 등록이 풀려, 관리자에게 등록번호를 다시 받아야 할 수 있습니다.\n그래도 계속할까요?')) return;
+  inappSkipped = true; $('inapp').hidden = true; if (!token) regView();
+};
+
+/* ── 홈 화면 아이콘 안내 (휴대폰 종류별) ── */
+function showTip() {
+  var seen = null; try { seen = localStorage.getItem('att_tip'); } catch (e) {}
+  if (seen || standalone || INAPP) { $('tip').hidden = true; return; }
+  var body;
+  if (IOS && !IOS_OTHER) body = '<ol><li>화면 맨 아래 가운데 <span class="ico">공유 □↑</span> 버튼을 누르세요.</li>' +
+    '<li>목록을 위로 올려 <b>홈 화면에 추가</b>를 누르세요.</li><li>오른쪽 위 <b>추가</b>를 누르면 끝!</li></ol>';
+  else if (IOS) body = '<ol><li>주소창 오른쪽의 <span class="ico">공유 □↑</span> 버튼을 누르세요.</li>' +
+    '<li><b>홈 화면에 추가</b>를 누르세요.</li><li><b>추가</b>를 누르면 끝!</li></ol>';
+  else if (SAMSUNG) body = '<ol><li>화면 아래 <span class="ico">≡</span> 메뉴를 누르세요.</li>' +
+    '<li><b>현재 페이지 추가 → 홈 화면</b>을 누르세요.</li><li><b>추가</b>를 누르면 끝!</li></ol>';
+  else if (ANDROID) body = '<ol><li>화면 오른쪽 위 <span class="ico">⋮</span> 버튼을 누르세요.</li>' +
+    '<li><b>홈 화면에 추가</b>(또는 <b>앱 설치</b>)를 누르세요.</li><li><b>추가</b>를 누르면 끝!</li></ol>';
+  else body = '<ol><li>브라우저 메뉴에서 <b>홈 화면에 추가</b>를 누르세요.</li></ol>';
+  if (installEvt) body = '<p style="margin:8px 0">아래 버튼을 누르고 <b>설치</b>를 누르면 끝!</p>';
+  $('installBtn').hidden = !installEvt;
+  $('tipBody').innerHTML = body + '<p class="muted small" style="margin:0 0 6px">다음부터는 홈 화면의 <b>출퇴근</b> 아이콘만 누르면 됩니다.</p>';
+  $('tip').className = 'card tip big';
+  var main = $('vMain'), punch = main.querySelector('.punch');
+  if (punch && punch.nextSibling !== $('tip')) main.insertBefore($('tip'), punch.nextSibling);
+  $('tip').hidden = false;
+}
+$('tipClose').onclick = function () { $('tip').hidden = true; try { localStorage.setItem('att_tip', '1'); } catch (e) {} };
+
+/* ── 설치형 앱: 안드로이드 [앱 설치] 버튼, 아이폰은 아이콘부터 ── */
+var installEvt = null;
+window.addEventListener('beforeinstallprompt', function (e) {
+  e.preventDefault(); installEvt = e;
+  if (!$('tip').hidden) showTip();
+});
+window.addEventListener('appinstalled', function () {
+  installEvt = null; $('tip').hidden = true;
+  try { localStorage.setItem('att_tip', '1'); } catch (e) {}
+  toast('설치했습니다. 이제 홈 화면의 출퇴근 아이콘으로 여세요.', 'ok');
+});
+$('installBtn').onclick = function () {
+  if (!installEvt) return;
+  installEvt.prompt();
+  installEvt.userChoice.then(function () { installEvt = null; $('installBtn').hidden = true; });
+};
+var iosSkipped = false;
+function needIosFirst() { return !GAS && IOS && !standalone && !INAPP && !iosSkipped; }
+function regView() {
+  var first = needIosFirst();
+  $('iosFirst').hidden = !first;
+  if (IOS_OTHER) $('iosStep1').innerHTML = '주소창 오른쪽의 <span class="ico">공유 □↑</span> 버튼을 누르세요.';
+  $('regForm').hidden = first || (INAPP && !inappSkipped);
+  show('vReg');
+}
+$('iosSkip').onclick = function () {
+  if (!confirm('여기서 등록하면 나중에 홈 화면 아이콘에서 다시 등록해야 합니다(관리자에게 새 등록번호 필요).\n그래도 여기서 등록할까요?')) return;
+  iosSkipped = true; regView();
+};
+if (!GAS && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn(e); });
+}
+
+/* ── 시작 ── */
+function refresh() {
+  if (!token || busy) return Promise.resolve();
+  return call('api_status', token).then(function (r) {
+    offset = r.serverNow - Date.now();
+    if (!r.registered) { store(null); token = null; regView(); return; }
+    st = r.status; show('vMain'); render();
+  });
+}
+function boot() {
+  show('vLoading');
+  token = store();
+  setupInapp();
+  if (!token) { regView(); return; }
+  refresh().then(showTip).catch(fail);
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden && st) refresh().catch(function () {}); });
+tick(); setInterval(tick, 1000);
+boot();
+</script>
+</body>
+</html>
