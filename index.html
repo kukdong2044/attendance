@@ -291,8 +291,16 @@ function liveWork() {
   var brk = st.autoBreak ? (span >= 540 ? 60 : span >= 270 ? 30 : 0) : 0;
   return Math.max(0, Math.round(span - brk));
 }
+/* 퇴근 기준 시각 전이면 true: 퇴근 버튼이 "조퇴하기"로 바뀜 (연차·반차 날, 어제 출근한 야간 근무는 제외) */
+var lastEarly = false;
+function isEarlyNow() {
+  if (!st || stateOf() !== 'working' || st.shift.overnight || st.leaveToday || !st.end || st.shift.day !== st.today) return false;
+  var d = kst(), e = String(st.end).split(':');
+  return d.getUTCHours() * 60 + d.getUTCMinutes() < (parseInt(e[0], 10) || 0) * 60 + (parseInt(e[1], 10) || 0);
+}
 function render() {
   if (!st) return;
+  lastEarly = isEarlyNow();
   $('company').textContent = st.company;
   $('name').textContent = st.name;
   $('dept').textContent = st.dept || '';
@@ -324,7 +332,7 @@ function render() {
     var inp = document.createElement('input'); inp.type = 'text'; inp.id = 'site'; inp.maxLength = 60; inp.autocomplete = 'off';
     inp.placeholder = '예: ○○건설 의정부 현장'; inp.value = sitePending.text || '';
     inp.oninput = function () { sitePending.text = inp.value; };
-    lb.appendChild(inp); box.appendChild(lb);
+    lb.appendChild(inp); if (!sitePending.noSite) box.appendChild(lb);
     var memoInp = null;
     if (sitePending.type === '출근' && !sitePending.needReason) {
       var lbm = document.createElement('label'); lbm.textContent = '메모 (선택)';
@@ -345,17 +353,17 @@ function render() {
     var x1 = document.createElement('button'); x1.type = 'button'; x1.className = 'btn'; x1.textContent = '취소';
     x1.onclick = function () { sitePending = null; setLoc('', '', ''); $('locCard').className = 'card loc'; render(); };
     var x2 = document.createElement('button'); x2.type = 'button'; x2.className = 'btn go';
-    x2.textContent = sitePending.needReason ? '외근 조퇴 기록' : '외근 ' + sitePending.type + ' 기록';
+    x2.textContent = sitePending.noSite ? '조퇴 기록' : sitePending.needReason ? '외근 조퇴 기록' : '외근 ' + sitePending.type + ' 기록';
     x2.onclick = function () {
       var v = inp.value.trim();
-      if (!v) { inp.focus(); toast('현장명을 입력해 주세요', 'bad'); return; }
+      if (!v && !sitePending.noSite) { inp.focus(); toast('현장명을 입력해 주세요', 'bad'); return; }
       var w = why ? why.value.trim() : '';
       if (why && !w) { why.focus(); toast('조퇴 사유를 입력해 주세요', 'bad'); return; }
       punch(sitePending.type, v, w, memoInp ? memoInp.value.trim() : '');
     };
     row2.appendChild(x1); row2.appendChild(x2); box.appendChild(row2);
     a.appendChild(box);
-    setTimeout(function () { if (!inp.value) inp.focus(); }, 0);
+    setTimeout(function () { if (sitePending && sitePending.noSite) { if (why) why.focus(); } else if (!inp.value) inp.focus(); }, 0);
   }
   else if (confirming) {
     var row = document.createElement('div'); row.className = 'confirm';
@@ -369,9 +377,10 @@ function render() {
   else if (k === 'working') {
     // st.visits가 없으면 서버가 아직 예전 버전이라 버튼을 숨깁니다
     if (st.field && st.visits) btn('big visit', '📍 현장 도착', function () { visitForm = { site: '', memo: '' }; render(); $('vSite').focus(); });
-    btn('big out', '퇴근하기', function () { confirming = true; render(); });
+    if (lastEarly) btn('big out', '조퇴하기', function () { punch('퇴근'); });   // 사유 입력창은 서버 안내에 따라 뜸
+    else btn('big out', '퇴근하기', function () { confirming = true; render(); });
   }
-  else btn('btn', '지금 시각으로 퇴근 다시 기록', function () { confirming = true; render(); });
+  // 퇴근 완료(k === 'done') 뒤에는 버튼을 두지 않음. 잘못 기록했으면 정정 요청으로 처리
 
   $('slIn').textContent = s.in || '—';
   $('slIn').className = 'val' + (s.late ? ' late' : '');
@@ -399,6 +408,7 @@ function tick() {
   $('clockDate').textContent = d.getUTCFullYear() + '년 ' + (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + WD[d.getUTCDay()] + '요일';
   $('dateLbl').textContent = (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 (' + WD[d.getUTCDay()] + ')';
   if (st && d.getUTCSeconds() === 0) $('slWork').textContent = st.shift.in ? fmtDur(liveWork()) : '—';
+  if (st && d.getUTCSeconds() === 0 && !busy && !sitePending && !visitForm && !confirming && isEarlyNow() !== lastEarly) render();   // 퇴근 기준 시각을 넘기면 버튼 문구 갱신
 }
 
 /* ── GPS ── */
@@ -421,8 +431,9 @@ function punch(type, site, reason, memo) {
   if (busy) return;
   busy = true; render();
   // 외근 현장명을 입력해 다시 보낼 때는 처음 받은 위치를 그대로 씁니다
-  var where = site && sitePending ? Promise.resolve(sitePending.pos) : getPos();
-  if (!site) setLoc('', '위치 확인 중…', 'GPS 신호를 받고 있습니다.');
+  var reuse = sitePending && (site || sitePending.noSite);
+  var where = reuse ? Promise.resolve(sitePending.pos) : getPos();
+  if (!reuse) setLoc('', '위치 확인 중…', 'GPS 신호를 받고 있습니다.');
   where.then(function (pos) {
     setLoc('', '기록 중…', site ? '외근 현장: ' + site : '현재 위치 오차 약 ' + Math.round(pos.acc) + 'm');
     return call('api_punch', token, type, pos, site || '', reason || '', memo || '').then(function (r) { if (r) r._pos = pos; return r; });
@@ -433,10 +444,11 @@ function punch(type, site, reason, memo) {
     if (!r) return;
     if (r.serverNow) offset = r.serverNow - Date.now();
     if (r.status) st = r.status;
-    if (r.needSite) {
-      sitePending = { type: type, pos: r._pos, msg: r.msg, needReason: !!r.needReason,
+    if (r.needSite || r.needReasonOnly) {
+      sitePending = { type: type, pos: r._pos, msg: r.msg, needReason: !!r.needReason, noSite: !!r.needReasonOnly,
         text: sitePending ? sitePending.text : '', reason: sitePending ? sitePending.reason : '', memo: sitePending ? sitePending.memo : '' };
-      if (r.needReason) setLoc('warn', '퇴근 기준 전 외근 퇴근', '현장명과 조퇴 사유를 입력하면 조퇴로 기록됩니다.');
+      if (r.needReasonOnly) setLoc('warn', '퇴근 기준 전 조퇴', '조퇴 사유를 입력하면 조퇴로 기록됩니다.');
+      else if (r.needReason) setLoc('warn', '퇴근 기준 전 외근 퇴근', '현장명과 조퇴 사유를 입력하면 조퇴로 기록됩니다.');
       else setLoc('warn', '근무지 밖입니다', '현장명을 입력하면 외근 ' + type + '으로 기록됩니다.');
       return;
     }
