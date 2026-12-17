@@ -328,7 +328,7 @@ function render() {
   else if (sitePending) {
     var box = document.createElement('div'); box.className = 'sitebox';
     var p = document.createElement('p'); p.textContent = sitePending.msg; box.appendChild(p);
-    var lb = document.createElement('label'); lb.textContent = '현장명 (거래처·현장)';
+    var lb = document.createElement('label'); lb.textContent = '현장명 (업체명)';
     var inp = document.createElement('input'); inp.type = 'text'; inp.id = 'site'; inp.maxLength = 60; inp.autocomplete = 'off';
     inp.placeholder = '예: ○○건설 의정부 현장'; inp.value = sitePending.text || '';
     inp.oninput = function () { sitePending.text = inp.value; };
@@ -471,7 +471,7 @@ function visitBox() {
     inp.oninput = function () { visitForm[key] = inp.value; };
     lb.appendChild(inp); box.appendChild(lb);
   }
-  field('도착한 현장명', 'vSite', 'site', '예: ○○건설 의정부 현장');
+  field('도착한 현장명 (업체명)', 'vSite', 'site', '예: ○○건설 의정부 현장');
   field('메모 (선택)', 'vMemo', 'memo', '예: 자재 납품, 점검');
   var row = document.createElement('div'); row.className = 'confirm';
   var no = document.createElement('button'); no.type = 'button'; no.className = 'btn'; no.textContent = '취소';
