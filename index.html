@@ -67,6 +67,9 @@ input{border:1px solid var(--line);border-radius:10px;padding:14px;background:va
 .big.in{background:var(--accent);color:var(--accent-ink)}
 .big.out{background:var(--ink);color:var(--bg)}
 .big:active{transform:scale(.99)}
+.big.visit{background:var(--warn-soft);color:var(--ink);border:2px solid var(--warn)}
+.visits{margin-top:14px;text-align:left;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.visits div{display:flex;gap:10px;border-top:1px solid var(--line);padding-top:6px}
 .confirm{display:flex;gap:8px}
 .confirm .btn{flex:1}
 .confirm .go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
@@ -173,6 +176,7 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
         <div><span class="lbl">퇴근</span><span class="val" id="slOut">—</span></div>
         <div><span class="lbl">근무</span><span class="val" id="slWork">—</span></div>
       </div>
+      <div class="visits" id="visits" hidden></div>
     </div>
 
     <div class="card loc" id="locCard">
@@ -222,6 +226,7 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 var KEY = 'att_gps_token';
 var token = null, st = null, offset = 0, busy = false, confirming = false;
 var sitePending = null;   // 근무지 밖 외근: {type, pos, msg, text}
+var visitForm = null;     // 현장 도착 입력 중: {site, memo}
 var $ = function (id) { return document.getElementById(id); };
 var WD = ['일', '월', '화', '수', '목', '금', '토'];
 function pad(n) { return ('0' + n).slice(-2); }
@@ -309,7 +314,9 @@ function render() {
     b.type = 'button'; b.className = cls; b.textContent = text; b.disabled = busy; b.onclick = fn;
     a.appendChild(b); return b;
   }
+  if (k !== 'working') visitForm = null;
   if (busy) { btn(k === 'working' || k === 'done' ? 'big out' : 'big in', sitePending ? '기록 중…' : '위치 확인 중…', null); }
+  else if (visitForm) a.appendChild(visitBox());
   else if (sitePending) {
     var box = document.createElement('div'); box.className = 'sitebox';
     var p = document.createElement('p'); p.textContent = sitePending.msg; box.appendChild(p);
@@ -318,6 +325,14 @@ function render() {
     inp.placeholder = '예: ○○건설 의정부 현장'; inp.value = sitePending.text || '';
     inp.oninput = function () { sitePending.text = inp.value; };
     lb.appendChild(inp); box.appendChild(lb);
+    var memoInp = null;
+    if (sitePending.type === '출근' && !sitePending.needReason) {
+      var lbm = document.createElement('label'); lbm.textContent = '메모 (선택)';
+      memoInp = document.createElement('input'); memoInp.type = 'text'; memoInp.id = 'siteMemo'; memoInp.maxLength = 60; memoInp.autocomplete = 'off';
+      memoInp.placeholder = '예: 자재 납품, 점검'; memoInp.value = sitePending.memo || '';
+      memoInp.oninput = function () { sitePending.memo = memoInp.value; };
+      lbm.appendChild(memoInp); box.appendChild(lbm);
+    }
     var why = null;
     if (sitePending.needReason) {
       var lb2 = document.createElement('label'); lb2.textContent = '조퇴 사유';
@@ -336,7 +351,7 @@ function render() {
       if (!v) { inp.focus(); toast('현장명을 입력해 주세요', 'bad'); return; }
       var w = why ? why.value.trim() : '';
       if (why && !w) { why.focus(); toast('조퇴 사유를 입력해 주세요', 'bad'); return; }
-      punch(sitePending.type, v, w);
+      punch(sitePending.type, v, w, memoInp ? memoInp.value.trim() : '');
     };
     row2.appendChild(x1); row2.appendChild(x2); box.appendChild(row2);
     a.appendChild(box);
@@ -351,13 +366,19 @@ function render() {
     row.appendChild(c1); row.appendChild(c2); a.appendChild(row);
   }
   else if (k === 'none') btn('big in', '출근하기', function () { punch('출근'); });
-  else if (k === 'working') btn('big out', '퇴근하기', function () { confirming = true; render(); });
+  else if (k === 'working') {
+    // st.visits가 없으면 서버가 아직 예전 버전이라 버튼을 숨깁니다
+    if (st.field && st.visits) btn('big visit', '📍 현장 도착', function () { visitForm = { site: '', memo: '' }; render(); $('vSite').focus(); });
+    btn('big out', '퇴근하기', function () { confirming = true; render(); });
+  }
   else btn('btn', '지금 시각으로 퇴근 다시 기록', function () { confirming = true; render(); });
 
   $('slIn').textContent = s.in || '—';
   $('slIn').className = 'val' + (s.late ? ' late' : '');
   $('slOut').textContent = s.out || '—';
   $('slWork').textContent = s.in ? fmtDur(liveWork()) : '—';
+
+  renderVisits();
 
   $('mDays').textContent = st.month.days;
   $('mTotal').textContent = fmtDur(st.month.totalMin);
@@ -368,8 +389,8 @@ function render() {
 
   if ($('locCard').className === 'card loc') {
     var names = st.places.map(function (p) { return p.name + ' (반경 ' + p.radius + 'm)'; }).join(', ');
-    setLoc('', '근무지', (names ? '버튼을 누르면 현재 위치가 ' + names + ' 안인지 확인합니다.' : '관리자가 아직 근무지를 등록하지 않았습니다.') +
-      (st.field ? ' 외근 가능 직원이라 근무지 밖에서는 현장명을 입력하면 외근으로 기록됩니다.' : ''));
+    setLoc('', '근무지', st.field ? '현장 도착 후 현장명을 입력하면 외근으로 기록됩니다.'
+      : (names ? '버튼을 누르면 현재 위치가 ' + names + ' 안인지 확인합니다.' : '관리자가 아직 근무지를 등록하지 않았습니다.'));
   }
 }
 function tick() {
@@ -396,7 +417,7 @@ function geoMsg(e) {
   return '이 브라우저에서는 위치를 확인할 수 없습니다. Chrome 또는 Safari로 열어 주세요.';
 }
 
-function punch(type, site, reason) {
+function punch(type, site, reason, memo) {
   if (busy) return;
   busy = true; render();
   // 외근 현장명을 입력해 다시 보낼 때는 처음 받은 위치를 그대로 씁니다
@@ -404,7 +425,7 @@ function punch(type, site, reason) {
   if (!site) setLoc('', '위치 확인 중…', 'GPS 신호를 받고 있습니다.');
   where.then(function (pos) {
     setLoc('', '기록 중…', site ? '외근 현장: ' + site : '현재 위치 오차 약 ' + Math.round(pos.acc) + 'm');
-    return call('api_punch', token, type, pos, site || '', reason || '').then(function (r) { if (r) r._pos = pos; return r; });
+    return call('api_punch', token, type, pos, site || '', reason || '', memo || '').then(function (r) { if (r) r._pos = pos; return r; });
   }, function (e) {
     var m = geoMsg(e); setLoc('bad', '위치를 확인하지 못했습니다', m); toast('위치를 확인하지 못했습니다', 'bad');
     return null;
@@ -414,7 +435,7 @@ function punch(type, site, reason) {
     if (r.status) st = r.status;
     if (r.needSite) {
       sitePending = { type: type, pos: r._pos, msg: r.msg, needReason: !!r.needReason,
-        text: sitePending ? sitePending.text : '', reason: sitePending ? sitePending.reason : '' };
+        text: sitePending ? sitePending.text : '', reason: sitePending ? sitePending.reason : '', memo: sitePending ? sitePending.memo : '' };
       if (r.needReason) setLoc('warn', '퇴근 기준 전 외근 퇴근', '현장명과 조퇴 사유를 입력하면 조퇴로 기록됩니다.');
       else setLoc('warn', '근무지 밖입니다', '현장명을 입력하면 외근 ' + type + '으로 기록됩니다.');
       return;
@@ -426,6 +447,63 @@ function punch(type, site, reason) {
   }).catch(function (e) {
     console.error(e); setLoc('bad', '기록하지 못했습니다', '인터넷 연결을 확인한 뒤 다시 눌러 주세요.'); toast('기록하지 못했습니다', 'bad');
   }).then(function () { busy = false; render(); });
+}
+
+/* ── 현장 도착 ── */
+function visitBox() {
+  var box = document.createElement('div'); box.className = 'sitebox';
+  function field(label, id, key, hint) {
+    var lb = document.createElement('label'); lb.textContent = label;
+    var inp = document.createElement('input'); inp.type = 'text'; inp.id = id; inp.maxLength = 60; inp.autocomplete = 'off';
+    inp.placeholder = hint; inp.value = visitForm[key];
+    inp.oninput = function () { visitForm[key] = inp.value; };
+    lb.appendChild(inp); box.appendChild(lb);
+  }
+  field('도착한 현장명', 'vSite', 'site', '예: ○○건설 의정부 현장');
+  field('메모 (선택)', 'vMemo', 'memo', '예: 자재 납품, 점검');
+  var row = document.createElement('div'); row.className = 'confirm';
+  var no = document.createElement('button'); no.type = 'button'; no.className = 'btn'; no.textContent = '취소';
+  no.onclick = function () { visitForm = null; render(); };
+  var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn go'; yes.textContent = '도착 기록';
+  yes.onclick = visit;
+  row.appendChild(no); row.appendChild(yes); box.appendChild(row);
+  return box;
+}
+function visit() {
+  if (busy || !visitForm) return;
+  var site = visitForm.site.trim(), memo = visitForm.memo.trim();
+  if (!site) { $('vSite').focus(); toast('현장명을 입력해 주세요', 'bad'); return; }
+  busy = true; render();
+  setLoc('', '위치 확인 중…', 'GPS 신호를 받고 있습니다.');
+  getPos().then(function (pos) {
+    setLoc('', '기록 중…', '현장: ' + site);
+    return call('api_visit', token, pos, site, memo);
+  }, function (e) {
+    var m = geoMsg(e); setLoc('bad', '위치를 확인하지 못했습니다', m); toast('위치를 확인하지 못했습니다', 'bad');
+    return null;
+  }).then(function (r) {
+    if (!r) return;
+    if (r.serverNow) offset = r.serverNow - Date.now();
+    if (r.status) st = r.status;
+    if (r.ok) { visitForm = null; setLoc('good', '현장 도착 기록 완료', r.msg); toast(r.msg, 'ok'); }
+    else if (r.unregistered) { store(null); token = null; regView(); $('regErr').textContent = r.msg; }
+    else { setLoc('bad', '현장 도착 기록 안 됨', r.msg); toast('현장 도착 기록 안 됨', 'bad'); }
+  }).catch(function (e) {
+    console.error(e); setLoc('bad', '기록하지 못했습니다', '인터넷 연결을 확인한 뒤 다시 눌러 주세요.'); toast('기록하지 못했습니다', 'bad');
+  }).then(function () { busy = false; render(); });
+}
+function renderVisits() {
+  var list = (st && st.visits) || [], box = $('visits');
+  box.innerHTML = '';
+  box.hidden = !list.length;
+  if (!list.length) return;
+  var t = document.createElement('span'); t.className = 'muted small'; t.textContent = '방문한 현장'; box.appendChild(t);
+  list.forEach(function (v) {
+    var row = document.createElement('div');
+    var time = document.createElement('b'); time.className = 'mono'; time.textContent = v.time;
+    var name = document.createElement('span'); name.textContent = v.site;
+    row.appendChild(time); row.appendChild(name); box.appendChild(row);
+  });
 }
 
 /* ── 등록 ── */
