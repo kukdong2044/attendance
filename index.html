@@ -67,6 +67,7 @@ input{border:1px solid var(--line);border-radius:10px;padding:14px;background:va
 .big.in{background:var(--accent);color:var(--accent-ink)}
 .big.out{background:var(--ink);color:var(--bg)}
 .big:active{transform:scale(.99)}
+.big:disabled{opacity:.6;cursor:not-allowed}
 .big.visit{background:var(--warn-soft);color:var(--ink);border:2px solid var(--warn)}
 .visits{margin-top:14px;text-align:left;display:flex;flex-direction:column;gap:6px;font-size:14px}
 .visits div{display:flex;gap:10px;border-top:1px solid var(--line);padding-top:6px}
@@ -373,6 +374,7 @@ function render() {
     c2.onclick = function () { confirming = false; punch('퇴근'); };
     row.appendChild(c1); row.appendChild(c2); a.appendChild(row);
   }
+  else if (k === 'none' && st.leaveFull) btn('big in', '오늘은 ' + st.leaveToday + '입니다', null).disabled = true;   // 종일 연차인 날은 출근 버튼을 막음
   else if (k === 'none') btn('big in', '출근하기', function () { punch('출근'); });
   else if (k === 'working') {
     // st.visits가 없으면 서버가 아직 예전 버전이라 버튼을 숨깁니다
