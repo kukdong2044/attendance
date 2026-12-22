@@ -378,7 +378,7 @@ function render() {
   else if (k === 'none') btn('big in', '출근하기', function () { punch('출근'); });
   else if (k === 'working') {
     // st.visits가 없으면 서버가 아직 예전 버전이라 버튼을 숨깁니다
-    if (st.field && st.visits) btn('big visit', '📍 현장 도착', function () { visitForm = { site: '', memo: '' }; render(); $('vSite').focus(); });
+    if (st.field && st.visits) btn('big visit', '📍 외근(현장)지 도착', function () { visitForm = { site: '', memo: '' }; render(); $('vSite').focus(); });
     if (lastEarly) btn('big out', '조퇴하기', function () { punch('퇴근'); });   // 사유 입력창은 서버 안내에 따라 뜸
     else btn('big out', '퇴근하기', function () { confirming = true; render(); });
   }
@@ -400,7 +400,7 @@ function render() {
 
   if ($('locCard').className === 'card loc') {
     var names = st.places.map(function (p) { return p.name + ' (반경 ' + p.radius + 'm)'; }).join(', ');
-    setLoc('', '근무지', st.field ? '현장 도착 후 현장명을 입력하면 외근으로 기록됩니다.'
+    setLoc('', '근무지', st.field ? '외근(현장)지에 도착한 뒤 현장명을 입력하면 외근으로 기록됩니다.'
       : (names ? '버튼을 누르면 현재 위치가 ' + names + ' 안인지 확인합니다.' : '관리자가 아직 근무지를 등록하지 않았습니다.'));
   }
 }
@@ -499,9 +499,9 @@ function visit() {
     if (!r) return;
     if (r.serverNow) offset = r.serverNow - Date.now();
     if (r.status) st = r.status;
-    if (r.ok) { visitForm = null; setLoc('good', '현장 도착 기록 완료', r.msg); toast(r.msg, 'ok'); }
+    if (r.ok) { visitForm = null; setLoc('good', '외근(현장)지 도착 기록 완료', r.msg); toast(r.msg, 'ok'); }
     else if (r.unregistered) { store(null); token = null; regView(); $('regErr').textContent = r.msg; }
-    else { setLoc('bad', '현장 도착 기록 안 됨', r.msg); toast('현장 도착 기록 안 됨', 'bad'); }
+    else { setLoc('bad', '외근(현장)지 도착 기록 안 됨', r.msg); toast('도착 기록 안 됨', 'bad'); }
   }).catch(function (e) {
     console.error(e); setLoc('bad', '기록하지 못했습니다', '인터넷 연결을 확인한 뒤 다시 눌러 주세요.'); toast('기록하지 못했습니다', 'bad');
   }).then(function () { busy = false; render(); });
