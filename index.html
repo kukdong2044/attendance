@@ -453,8 +453,11 @@ function punch(type, site, reason, memo) {
     if (r.serverNow) offset = r.serverNow - Date.now();
     if (r.status) st = r.status;
     if (r.needSite || r.needReasonOnly) {
+      // 외근 퇴근: 오늘 마지막으로 입력한 현장명을 미리 채움 (직원이 고칠 수 있음)
+      var visits = (st && st.visits) || [];
+      var lastSite = type === '퇴근' && visits.length ? visits[visits.length - 1].site : '';
       sitePending = { type: type, pos: r._pos, msg: r.msg, needReason: !!r.needReason, noSite: !!r.needReasonOnly,
-        text: sitePending ? sitePending.text : '', reason: sitePending ? sitePending.reason : '', memo: sitePending ? sitePending.memo : '' };
+        text: sitePending ? sitePending.text : lastSite,reason: sitePending ? sitePending.reason : '', memo: sitePending ? sitePending.memo : '' };
       if (r.needReasonOnly) setLoc('warn', '퇴근 기준 전 조퇴', '조퇴 사유를 입력하면 조퇴로 기록됩니다.');
       else if (r.needReason) setLoc('warn', '퇴근 기준 전 외근 퇴근', '현장명과 조퇴 사유를 입력하면 조퇴로 기록됩니다.');
       else setLoc('warn', '근무지 밖입니다', '현장명을 입력하면 외근 ' + type + '으로 기록됩니다.');
