@@ -191,6 +191,7 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
         <div><span class="muted small">출근일</span><b id="mDays">0</b></div>
         <div><span class="muted small">총 근무</span><b id="mTotal">0:00</b></div>
         <div><span class="muted small">지각</span><b id="mLate">0</b></div>
+        <div><span class="muted small">조퇴</span><b id="mEarly">0</b></div>
       </div>
     </div>
 
@@ -395,6 +396,9 @@ function render() {
   $('mTotal').textContent = fmtDur(st.month.totalMin);
   $('mLate').textContent = st.month.late;
   $('mLate').className = st.month.late ? 'late' : '';
+  var early = st.month.early || 0;   // 서버가 아직 예전 버전이면 0
+  $('mEarly').textContent = early;
+  $('mEarly').className = early ? 'late' : '';
 
   renderReqs();
 
