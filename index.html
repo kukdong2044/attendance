@@ -289,7 +289,7 @@ function liveWork() {
   var s = st.shift;
   if (!s.inMs) return null;
   if (s.out) return s.workMin;
-  var span = (Date.now() + offset - s.inMs) / 60000;
+  var span = (Date.now() + offset - s.inMs) / 60000 - (s.gapMin || 0);   // 외출(조퇴~복귀) 시간은 뺀다
   var brk = st.autoBreak ? (span >= 540 ? 60 : span >= 270 ? 30 : 0) : 0;
   return Math.max(0, Math.round(span - brk));
 }
@@ -315,6 +315,7 @@ function render() {
   var fOut = k === 'done' && String(s.outPlace).indexOf('외근') === 0;
   if (fIn || fOut) $('statusText').textContent += ' · ' + (fIn && fOut ? '외근 출퇴근' : fIn ? '외근 출근' : '외근 퇴근');
   if (k === 'done' && s.early) $('statusText').textContent += ' · 조퇴';
+  if (k === 'working' && s.gapMin) $('statusText').textContent += ' · 외출 ' + fmtDur(s.gapMin) + ' 제외';
   if (st.leaveToday) $('statusText').textContent += ' · 오늘 ' + st.leaveToday;
 
   var a = $('actions');
@@ -377,6 +378,7 @@ function render() {
   }
   else if (k === 'none' && st.leaveFull) btn('big in', '오늘은 ' + st.leaveToday + '입니다', null).disabled = true;   // 종일 연차인 날은 출근 버튼을 막음
   else if (k === 'none') btn('big in', '출근하기', function () { punch('출근'); });
+  else if (k === 'done' && s.canReturn) btn('big in', '복귀하기', function () { punch('복귀'); });   // 조퇴한 날: 다시 근무 시작
   else if (k === 'working') {
     // st.visits가 없으면 서버가 아직 예전 버전이라 버튼을 숨깁니다
     if (st.field && st.visits) btn('big visit', '📍 외근(현장)지 도착', function () { visitForm = { site: '', memo: '' }; render(); $('vSite').focus(); });
