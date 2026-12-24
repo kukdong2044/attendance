@@ -56,10 +56,13 @@ input{border:1px solid var(--line);border-radius:10px;padding:14px;background:va
 .btn:disabled{opacity:.55}
 .punch{text-align:center;padding:24px 20px}
 .who b{font-size:17px} .who span{margin-left:6px}
-.clock{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:clamp(46px,15vw,62px);font-weight:600;letter-spacing:-.02em;margin-top:12px;line-height:1.1}
-.date{color:var(--muted);font-size:14px}
-.status{margin:14px auto 0;display:inline-flex;gap:6px;align-items:center;font-size:14px;padding:5px 12px;border-radius:999px;background:var(--sunk)}
-.status i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.clock{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:28px;font-weight:600;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+.topline{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}
+.topline .me{min-width:0;text-align:right}
+.date{color:var(--muted);font-size:13px;margin-top:4px;white-space:nowrap}
+.status{margin-top:5px;display:inline-flex;gap:6px;align-items:center;font-size:13px;line-height:1.4;padding:4px 10px;border-radius:14px;background:var(--sunk);text-align:left;word-break:keep-all;overflow-wrap:anywhere}
+.leave{margin-top:10px;text-align:right;font-size:13px;color:var(--muted);word-break:keep-all}
+.status i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .status.working{background:var(--ok-soft)} .status.working i{background:var(--ok)}
 .status.done{background:var(--accent-soft)} .status.done i{background:var(--accent)}
 .actions{display:flex;flex-direction:column;gap:8px;margin-top:18px}
@@ -70,7 +73,9 @@ input{border:1px solid var(--line);border-radius:10px;padding:14px;background:va
 .big:disabled{opacity:.6;cursor:not-allowed}
 .big.visit{background:var(--warn-soft);color:var(--ink);border:2px solid var(--warn)}
 .visits{margin-top:14px;text-align:left;display:flex;flex-direction:column;gap:6px;font-size:14px}
-.visits div{display:flex;gap:10px;border-top:1px solid var(--line);padding-top:6px}
+.visits div{display:flex;gap:10px;border-top:1px solid var(--line);padding-top:6px;align-items:baseline}
+.visits div span{min-width:0;overflow-wrap:anywhere}
+.visits .vm{flex:1 1 0;min-width:35%;color:var(--muted);font-size:13px}
 .confirm{display:flex;gap:8px}
 .confirm .btn{flex:1}
 .confirm .go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
@@ -167,10 +172,17 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 
   <section id="vMain" class="pane" hidden>
     <div class="card punch">
-      <div class="who"><b id="name"></b><span id="dept" class="muted small"></span></div>
-      <div class="clock" id="clock">--:--:--</div>
-      <div class="date" id="clockDate"></div>
-      <div class="status" id="status"><i></i><span id="statusText"></span></div>
+      <div class="topline">
+        <div>
+          <div class="clock" id="clock">--:--:--</div>
+          <div class="date" id="clockDate"></div>
+        </div>
+        <div class="me">
+          <div class="who"><b id="name"></b><span id="dept" class="muted small"></span></div>
+          <div class="status" id="status"><i></i><span id="statusText"></span></div>
+        </div>
+      </div>
+      <div class="leave" id="leaveText" hidden></div>
       <div class="actions" id="actions"></div>
       <div class="slots">
         <div><span class="lbl">출근</span><span class="val" id="slIn">—</span></div>
@@ -189,7 +201,6 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
       <div class="muted small" style="margin-bottom:8px">이번 달</div>
       <div class="sum">
         <div><span class="muted small">출근일</span><b id="mDays">0</b></div>
-        <div><span class="muted small">총 근무</span><b id="mTotal">0:00</b></div>
         <div><span class="muted small">지각</span><b id="mLate">0</b></div>
         <div><span class="muted small">조퇴</span><b id="mEarly">0</b></div>
       </div>
@@ -297,26 +308,38 @@ function liveWork() {
 var lastEarly = false;
 function isEarlyNow() {
   if (!st || stateOf() !== 'working' || st.shift.overnight || st.leaveToday || !st.end || st.shift.day !== st.today) return false;
+  return beforeEnd();
+}
+function beforeEnd() {
   var d = kst(), e = String(st.end).split(':');
   return d.getUTCHours() * 60 + d.getUTCMinutes() < (parseInt(e[0], 10) || 0) * 60 + (parseInt(e[1], 10) || 0);
 }
+/* 조퇴한 날 복귀 버튼을 보일지. 퇴근 기준 시각이 되면 퇴근으로 확정되어 버튼이 없어짐 */
+var lastReturn = false;
+function canReturnNow() {
+  if (!st || !st.shift.canReturn) return false;
+  return !st.end || (kst().toISOString().slice(0, 10) === st.today && beforeEnd());
+}
 function render() {
   if (!st) return;
-  lastEarly = isEarlyNow();
+  lastEarly = isEarlyNow(); lastReturn = canReturnNow();
   $('company').textContent = st.company;
   $('name').textContent = st.name;
   $('dept').textContent = st.dept || '';
   var s = st.shift, k = stateOf();
   $('status').className = 'status ' + (k === 'none' ? '' : k);
-  $('statusText').textContent = k === 'none' ? '아직 출근 전' :
-    k === 'done' ? '오늘 근무 완료' :
-    s.overnight ? '근무 중 · 어제 출근' : (s.late ? '근무 중 · 지각' : '근무 중');
   var fIn = k !== 'none' && String(s.place).indexOf('외근') === 0;
+  var on = fIn ? '외근 중' : '근무 중';   // 외근으로 출근한 직원은 '외근 중'으로 표시
+  $('statusText').textContent = k === 'none' ? '아직 출근 전' :
+    k === 'done' ? '근무 완료' :
+    s.overnight ? on + ' · 어제 출근' : (s.late ? on + ' · 지각' : on);
   var fOut = k === 'done' && String(s.outPlace).indexOf('외근') === 0;
-  if (fIn || fOut) $('statusText').textContent += ' · ' + (fIn && fOut ? '외근 출퇴근' : fIn ? '외근 출근' : '외근 퇴근');
-  if (k === 'done' && s.early) $('statusText').textContent += ' · 조퇴';
-  if (k === 'working' && s.gapMin) $('statusText').textContent += ' · 외출 ' + fmtDur(s.gapMin) + ' 제외';
-  if (st.leaveToday) $('statusText').textContent += ' · 오늘 ' + st.leaveToday;
+  if (fOut) $('statusText').textContent = s.early ? '외근 조퇴' : '외근 퇴근';   // 현장에서 마친 날
+  else if (k === 'done' && s.early) $('statusText').textContent = '조퇴';   // 매장에서 조퇴한 날
+  $('leaveText').hidden = !st.leaveToday;
+  $('leaveText').textContent = st.leaveToday ? '오늘 ' + st.leaveToday : '';
+  // 길어서 두 줄이 될 때는 '·' 뒤에서만 줄이 바뀌게 한다
+  $('statusText').textContent = $('statusText').textContent.split(' · ').map(function (x) { return x.replace(/ /g, '\u00a0'); }).join('\u00a0· ');
 
   var a = $('actions');
   a.innerHTML = '';
@@ -326,7 +349,7 @@ function render() {
     a.appendChild(b); return b;
   }
   if (k !== 'working') visitForm = null;
-  if (busy) { btn(k === 'working' || k === 'done' ? 'big out' : 'big in', sitePending ? '기록 중…' : '위치 확인 중…', null); }
+  if (busy) { btn(k === 'working' || k === 'done' ? 'big out' : 'big in', sitePending ? '기록 중…' : '확인 중…', null); }
   else if (visitForm) a.appendChild(visitBox());
   else if (sitePending) {
     var box = document.createElement('div'); box.className = 'sitebox';
@@ -378,7 +401,7 @@ function render() {
   }
   else if (k === 'none' && st.leaveFull) btn('big in', '오늘은 ' + st.leaveToday + '입니다', null).disabled = true;   // 종일 연차인 날은 출근 버튼을 막음
   else if (k === 'none') btn('big in', '출근하기', function () { punch('출근'); });
-  else if (k === 'done' && s.canReturn) btn('big in', '복귀하기', function () { punch('복귀'); });   // 조퇴한 날: 다시 근무 시작
+  else if (k === 'done' && lastReturn) btn('big in', '복귀하기', function () { punch('복귀'); });   // 조퇴한 날: 다시 근무 시작
   else if (k === 'working') {
     // st.visits가 없으면 서버가 아직 예전 버전이라 버튼을 숨깁니다
     if (st.field && st.visits) btn('big visit', '📍 외근(현장)지 도착', function () { visitForm = { site: '', memo: '' }; render(); $('vSite').focus(); });
@@ -395,7 +418,6 @@ function render() {
   renderVisits();
 
   $('mDays').textContent = st.month.days;
-  $('mTotal').textContent = fmtDur(st.month.totalMin);
   $('mLate').textContent = st.month.late;
   $('mLate').className = st.month.late ? 'late' : '';
   var early = st.month.early || 0;   // 서버가 아직 예전 버전이면 0
@@ -405,7 +427,7 @@ function render() {
   renderReqs();
 
   if ($('locCard').className === 'card loc') {
-    var names = st.places.map(function (p) { return p.name + ' (반경 ' + p.radius + 'm)'; }).join(', ');
+    var names = st.places.map(function (p) { return p.name; }).join(', ');
     setLoc('', '근무지', st.field ? '외근(현장)지에 도착한 뒤 현장명을 입력하면 외근으로 기록됩니다.'
       : (names ? '버튼을 누르면 현재 위치가 ' + names + ' 안인지 확인합니다.' : '관리자가 아직 근무지를 등록하지 않았습니다.'));
   }
@@ -413,10 +435,10 @@ function render() {
 function tick() {
   var d = kst();
   $('clock').textContent = pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds());
-  $('clockDate').textContent = d.getUTCFullYear() + '년 ' + (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + WD[d.getUTCDay()] + '요일';
+  $('clockDate').textContent = (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + WD[d.getUTCDay()] + '요일';
   $('dateLbl').textContent = (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 (' + WD[d.getUTCDay()] + ')';
   if (st && d.getUTCSeconds() === 0) $('slWork').textContent = st.shift.in ? fmtDur(liveWork()) : '—';
-  if (st && d.getUTCSeconds() === 0 && !busy && !sitePending && !visitForm && !confirming && isEarlyNow() !== lastEarly) render();   // 퇴근 기준 시각을 넘기면 버튼 문구 갱신
+  if (st && d.getUTCSeconds() === 0 && !busy && !sitePending && !visitForm && !confirming && (isEarlyNow() !== lastEarly || canReturnNow() !== lastReturn)) render();   // 퇴근 기준 시각을 넘기면 버튼 문구 갱신
 }
 
 /* ── GPS ── */
@@ -435,14 +457,18 @@ function geoMsg(e) {
   return '이 브라우저에서는 위치를 확인할 수 없습니다. Chrome 또는 Safari로 열어 주세요.';
 }
 
+var POS_KEEP_MS = 3 * 60 * 1000;
 function punch(type, site, reason, memo) {
   if (busy) return;
   busy = true; render();
-  // 외근 현장명을 입력해 다시 보낼 때는 처음 받은 위치를 그대로 씁니다
-  var reuse = sitePending && (site || sitePending.noSite);
+  // 현장명·조퇴 사유를 입력해 다시 보낼 때는 처음 받은 위치를 그대로 씁니다.
+  // 단, 3분이 지났으면 위치를 다시 확인합니다 (입력창을 띄워 둔 채 다른 곳에서 기록하는 것을 막음)
+  var reuse = sitePending && (site || sitePending.noSite) && Date.now() - sitePending.posAt < POS_KEEP_MS;
+  var posAt = reuse ? sitePending.posAt : 0;
   var where = reuse ? Promise.resolve(sitePending.pos) : getPos();
-  if (!reuse) setLoc('', '위치 확인 중…', 'GPS 신호를 받고 있습니다.');
+  if (!reuse) setLoc('', '신호 확인중', '');
   where.then(function (pos) {
+    if (!posAt) posAt = Date.now();
     setLoc('', '기록 중…', site ? '외근 현장: ' + site : '현재 위치 오차 약 ' + Math.round(pos.acc) + 'm');
     return call('api_punch', token, type, pos, site || '', reason || '', memo || '').then(function (r) { if (r) r._pos = pos; return r; });
   }, function (e) {
@@ -456,11 +482,11 @@ function punch(type, site, reason, memo) {
       // 외근 퇴근: 오늘 마지막으로 입력한 현장명을 미리 채움 (직원이 고칠 수 있음)
       var visits = (st && st.visits) || [];
       var lastSite = type === '퇴근' && visits.length ? visits[visits.length - 1].site : '';
-      sitePending = { type: type, pos: r._pos, msg: r.msg, needReason: !!r.needReason, noSite: !!r.needReasonOnly,
+      sitePending = { type: type, pos: r._pos, posAt: posAt, msg: r.msg, needReason: !!r.needReason, noSite: !!r.needReasonOnly,
         text: sitePending ? sitePending.text : lastSite,reason: sitePending ? sitePending.reason : '', memo: sitePending ? sitePending.memo : '' };
       if (r.needReasonOnly) setLoc('warn', '퇴근 기준 전 조퇴', '조퇴 사유를 입력하면 조퇴로 기록됩니다.');
       else if (r.needReason) setLoc('warn', '퇴근 기준 전 외근 퇴근', '현장명과 조퇴 사유를 입력하면 조퇴로 기록됩니다.');
-      else setLoc('warn', '근무지 밖입니다', '현장명을 입력하면 외근 ' + type + '으로 기록됩니다.');
+      else setLoc('warn', '근무지 밖입니다', '현장명을 입력하면 외근 ' + type + (type === '복귀' ? '로' : '으로') + ' 기록됩니다.');
       return;
     }
     sitePending = null;
@@ -497,7 +523,7 @@ function visit() {
   var site = visitForm.site.trim(), memo = visitForm.memo.trim();
   if (!site) { $('vSite').focus(); toast('현장명을 입력해 주세요', 'bad'); return; }
   busy = true; render();
-  setLoc('', '위치 확인 중…', 'GPS 신호를 받고 있습니다.');
+  setLoc('', '신호 확인중', '');
   getPos().then(function (pos) {
     setLoc('', '기록 중…', '현장: ' + site);
     return call('api_visit', token, pos, site, memo);
@@ -525,7 +551,9 @@ function renderVisits() {
     var row = document.createElement('div');
     var time = document.createElement('b'); time.className = 'mono'; time.textContent = v.time;
     var name = document.createElement('span'); name.textContent = v.site;
-    row.appendChild(time); row.appendChild(name); box.appendChild(row);
+    row.appendChild(time); row.appendChild(name);
+    if (v.memo) { var memo = document.createElement('span'); memo.className = 'vm'; memo.textContent = v.memo; row.appendChild(memo); }
+    box.appendChild(row);
   });
 }
 
