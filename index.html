@@ -304,7 +304,7 @@ function liveWork() {
   var brk = st.autoBreak ? (span >= 540 ? 60 : span >= 270 ? 30 : 0) : 0;
   return Math.max(0, Math.round(span - brk));
 }
-/* 퇴근 기준 시각 전이면 true: 퇴근 버튼이 "조퇴하기"로 바뀜 (연차·반차 날, 어제 출근한 야간 근무는 제외) */
+/* 퇴근 기준 시각 전이면 true: 퇴근하기를 누르면 확인 대신 조퇴 사유를 물음 (연차·반차 날, 어제 출근한 야간 근무는 제외) */
 var lastEarly = false;
 function isEarlyNow() {
   if (!st || stateOf() !== 'working' || st.shift.overnight || st.leaveToday || !st.end || st.shift.day !== st.today) return false;
@@ -405,7 +405,8 @@ function render() {
   else if (k === 'working') {
     // st.visits가 없으면 서버가 아직 예전 버전이라 버튼을 숨깁니다
     if (st.field && st.visits) btn('big visit', '📍 외근(현장)지 도착', function () { visitForm = { site: '', memo: '' }; render(); $('vSite').focus(); });
-    if (lastEarly) btn('big out', '조퇴하기', function () { punch('퇴근'); });   // 사유 입력창은 서버 안내에 따라 뜸
+    // 외근 직원은 먼 현장이면 기준 전에도 바로 정상 퇴근이 될 수 있어 한 번 더 확인받는다
+    if (lastEarly && !st.field) btn('big out', '퇴근하기', function () { punch('퇴근'); });   // 사유 입력창은 서버 안내에 따라 뜸
     else btn('big out', '퇴근하기', function () { confirming = true; render(); });
   }
   // 퇴근 완료(k === 'done') 뒤에는 버튼을 두지 않음. 잘못 기록했으면 정정 요청으로 처리
