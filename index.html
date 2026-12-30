@@ -104,6 +104,9 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 .tip ol{margin:8px 0 10px;padding-left:20px;line-height:1.7}
 .tip .ico{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-weight:700;background:var(--sunk)}
 .linkbtn{border:0;background:none;color:var(--accent);padding:0;text-decoration:underline;font-size:13px}
+.tipopen{align-self:center;padding:10px;font-size:14px}
+.locask{border:2px solid var(--warn);background:var(--surface);line-height:1.6}
+.locask p{margin:6px 0 12px} .locask b{word-break:keep-all}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);
   border-radius:12px;padding:13px 16px;z-index:9;max-width:calc(100% - 32px);font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .toast.ok{background:var(--ok);color:#fff}
@@ -192,6 +195,12 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
       <div class="visits" id="visits" hidden></div>
     </div>
 
+    <div class="card tip locask" id="locAsk" hidden>
+      <b id="locAskTitle"></b>
+      <div id="locAskBody"></div>
+      <button class="btn primary" type="button" id="locAskBtn" style="margin:0"></button>
+    </div>
+
     <div class="card loc" id="locCard">
       <div class="pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></div>
       <div><b id="locTitle">위치 확인</b><span class="muted small" id="locText"></span></div>
@@ -232,6 +241,8 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
       <button class="linkbtn" type="button" id="tipClose">아이콘을 만들었어요, 닫기</button>
     </div>
   </section>
+
+  <button class="linkbtn tipopen" type="button" id="tipOpen" hidden>아이콘이 없나요? 홈 화면에 앱 아이콘 만들기</button>
 </div>
 <div class="toast" id="toast" hidden role="status"></div>
 
@@ -271,6 +282,7 @@ function call(fn) {
 function show(view) {
   ['vLoading', 'vError', 'vReg', 'vMain'].forEach(function (v) { $(v).hidden = v !== view; });
   if (view !== 'vReg') $('iosFirst').hidden = true;
+  if (view !== 'vMain' && view !== 'vReg') { $('tip').hidden = true; $('tipOpen').hidden = true; }
 }
 var toastT = null;
 function toast(msg, kind) {
@@ -447,16 +459,62 @@ function getPos() {
   return new Promise(function (res, rej) {
     if (!navigator.geolocation) return rej({ code: 0 });
     navigator.geolocation.getCurrentPosition(function (p) {
+      remember('att_loc', '1'); $('locAsk').hidden = true;
       res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
-    }, rej, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    }, function (e) { if (e && e.code === 1) { remember('att_loc', null); checkLoc(true); } rej(e); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   });
 }
 function geoMsg(e) {
-  if (e && e.code === 1) return '위치 권한이 꺼져 있습니다. 휴대폰 설정에서 브라우저(Safari/Chrome)의 위치 접근을 허용하고, 이 페이지에서 위치 요청이 뜨면 "허용"을 눌러 주세요.';
+  if (e && e.code === 1) return '위치 권한이 꺼져 있습니다. 위의 안내대로 위치를 허용한 뒤 다시 눌러 주세요.';
   if (e && e.code === 2) return '현재 위치를 찾을 수 없습니다. 휴대폰의 위치(GPS)가 켜져 있는지 확인해 주세요.';
   if (e && e.code === 3) return '위치 확인이 오래 걸리고 있습니다. 창가나 실외에서 다시 시도해 주세요.';
   return '이 브라우저에서는 위치를 확인할 수 없습니다. Chrome 또는 Safari로 열어 주세요.';
 }
+
+/* ── 위치 권한 안내: 아직 안 물었으면 [위치 허용하기], 거부되어 있으면 휴대폰 종류별로 푸는 순서 ──
+   거부한 권한은 앱을 지우고 다시 설치해도 남아 있고, 앱이 다시 물을 수도 없어서 직접 바꾸는 방법을 보여준다 */
+function remember(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+function recall(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+var locPerm = null;
+function locSteps() {
+  var br = SAMSUNG ? '삼성 인터넷' : 'Chrome';
+  if (IOS) return ['아이폰 <b>설정 → 개인정보 보호 및 보안 → 위치 서비스</b>를 켜세요.',
+    '같은 화면의 목록에서 <b>' + (IOS_OTHER ? '지금 쓰는 브라우저' : 'Safari 웹사이트') + '</b> → <b>앱을 사용하는 동안</b>을 고르고 <b>정확한 위치</b>를 켜세요.',
+    '이 앱을 완전히 닫았다가 다시 여세요.'];
+  if (ANDROID) return ['휴대폰의 <b>위치(GPS)</b>를 켜세요.',
+    standalone ? '홈 화면의 <b>출퇴근</b> 아이콘을 길게 눌러 <b>ⓘ(앱 정보) → 권한 → 위치 → 앱 사용 중에만 허용</b>을 고르세요.'
+      : SAMSUNG ? '휴대폰 <b>설정 → 애플리케이션 → 삼성 인터넷 → 권한 → 위치</b>를 허용하세요.'
+      : '주소창 왼쪽 아이콘 → <b>권한 → 위치</b>를 허용하세요.',
+    (standalone ? '위치가 안 보이면 ' : '그래도 안 되면 ') + (SAMSUNG && !standalone ? '삼성 인터넷의 <b>사이트 권한</b>에서 이 사이트의 위치를' : '휴대폰 <b>설정 → 애플리케이션 → ' + br + ' → 권한 → 위치</b>를') + ' 허용하세요.',
+    '이 앱을 완전히 닫았다가 다시 여세요.'];
+  return ['브라우저 주소창 옆의 사이트 설정에서 <b>위치</b>를 허용하세요.', '이 화면을 새로 고치세요.'];
+}
+function showLocAsk(denied) {
+  $('locAskTitle').textContent = denied ? '위치가 막혀 있습니다. 이렇게 푸세요' : '위치를 허용해 주세요';
+  $('locAskBody').innerHTML = denied ? '<ol><li>' + locSteps().join('</li><li>') + '</li></ol>'
+    : '<p>출퇴근을 기록하려면 위치가 필요합니다. 아래 버튼을 누르고, 묻는 창이 뜨면 <b>허용</b>을 누르세요. 이 버튼은 위치만 확인하고 출퇴근은 기록하지 않습니다.</p>';
+  $('locAskBtn').textContent = denied ? '바꿨어요, 다시 확인' : '위치 허용하기';
+  $('locAsk').hidden = false;
+}
+/* failed = 방금 위치를 거절당함 */
+function checkLoc(failed) {
+  failed = failed === true;
+  if (!navigator.permissions || !navigator.permissions.query) { if (failed) showLocAsk(true); return Promise.resolve(); }
+  return navigator.permissions.query({ name: 'geolocation' }).then(function (p) {
+    if (!locPerm) { locPerm = p; p.onchange = function () { checkLoc(); }; }
+    if (p.state === 'denied') showLocAsk(true);
+    else if (p.state === 'granted') { if (failed) showLocAsk(true); else $('locAsk').hidden = true; }   // 사이트는 허용인데 휴대폰 설정에서 막힌 경우
+    else if (failed && IOS) showLocAsk(true);
+    else if (failed || !IOS || !recall('att_loc')) showLocAsk(false);   // 아이폰은 허용한 뒤에도 '묻기'로 나올 수 있어 한 번 되면 안내하지 않음
+  }).catch(function () { if (failed) showLocAsk(true); });
+}
+$('locAskBtn').onclick = function () {
+  var b = $('locAskBtn'); b.disabled = true; b.textContent = '확인 중…';
+  getPos().then(function () { toast('위치를 허용했습니다', 'ok'); }, function (e) {
+    if (e && e.code === 1) return toast('아직 위치가 허용되지 않았습니다', 'bad');
+    b.textContent = '다시 확인'; toast(geoMsg(e), 'bad');
+  }).then(function () { b.disabled = false; });
+};
 
 var POS_KEEP_MS = 3 * 60 * 1000;
 function punch(type, site, reason, memo) {
@@ -572,7 +630,7 @@ $('regForm').addEventListener('submit', function (e) {
     token = r.token; store(token);
     if (store() !== token) toast('이 브라우저는 등록 정보를 저장하지 못합니다. 사생활 보호(시크릿) 모드를 끄고 열어 주세요.', 'bad');
     offset = r.serverNow - Date.now(); st = r.status;
-    show('vMain'); render(); showTip();
+    show('vMain'); render(); showTip(); checkLoc();
     toast('등록했습니다. 이제 출근하기를 누르면 됩니다.', 'ok');
   }).catch(function (e) { console.error(e); $('regErr').textContent = '서버와 연결하지 못했습니다. 다시 시도해 주세요.'; })
     .then(function () { $('regBtn').disabled = false; });
@@ -672,9 +730,12 @@ $('inappSkip').onclick = function () {
 };
 
 /* ── 홈 화면 아이콘 안내 (휴대폰 종류별) ── */
-function showTip() {
-  var seen = null; try { seen = localStorage.getItem('att_tip'); } catch (e) {}
-  if (seen || standalone || INAPP) { $('tip').hidden = true; return; }
+/* 한 번 닫았거나 설치한 적이 있으면 큰 안내 대신 작은 [아이콘 만들기] 글자만 보여준다 (지웠을 때 다시 만들 수 있게).
+   force=true면 닫은 적이 있어도 펼친다 */
+function showTip(force) {
+  if (standalone || INAPP || (!$('vReg').hidden && needIosFirst())) { $('tip').hidden = true; $('tipOpen').hidden = true; return; }
+  if (force !== true && (recall('att_tip') || !$('vReg').hidden)) { $('tip').hidden = true; $('tipOpen').hidden = false; return; }
+  $('tipOpen').hidden = true;
   var body;
   if (IOS && !IOS_OTHER) body = '<ol><li>화면 맨 아래 가운데 <span class="ico">공유 □↑</span> 버튼을 누르세요.</li>' +
     '<li>목록을 위로 올려 <b>홈 화면에 추가</b>를 누르세요.</li><li>오른쪽 위 <b>추가</b>를 누르면 끝!</li></ol>';
@@ -689,27 +750,29 @@ function showTip() {
   $('installBtn').hidden = !installEvt;
   $('tipBody').innerHTML = body + '<p class="muted small" style="margin:0 0 6px">다음부터는 홈 화면의 <b>출퇴근</b> 아이콘만 누르면 됩니다.</p>';
   $('tip').className = 'card tip big';
-  var main = $('vMain'), punch = main.querySelector('.punch');
-  if (punch && punch.nextSibling !== $('tip')) main.insertBefore($('tip'), punch.nextSibling);
+  // 등록 화면에서는 등록 칸 아래, 출퇴근 화면에서는 위치 안내 아래에 둔다
+  if (!$('vReg').hidden) $('vReg').parentNode.insertBefore($('tip'), $('tipOpen'));
+  else $('vMain').insertBefore($('tip'), $('locCard'));
   $('tip').hidden = false;
 }
-$('tipClose').onclick = function () { $('tip').hidden = true; try { localStorage.setItem('att_tip', '1'); } catch (e) {} };
+$('tipClose').onclick = function () { remember('att_tip', '1'); showTip(); };
+$('tipOpen').onclick = function () { showTip(true); $('tip').scrollIntoView({ block: 'center' }); };
 
 /* ── 설치형 앱: 안드로이드 [앱 설치] 버튼, 아이폰은 아이콘부터 ── */
 var installEvt = null;
 window.addEventListener('beforeinstallprompt', function (e) {
   e.preventDefault(); installEvt = e;
-  if (!$('tip').hidden) showTip();
+  if (recall('att_tip') === '2') remember('att_tip', null);   // 설치했던 앱을 지운 경우: 이 신호는 설치되어 있지 않을 때만 온다
+  if (!$('tip').hidden) showTip(true); else if (!$('vMain').hidden) showTip();
 });
 window.addEventListener('appinstalled', function () {
-  installEvt = null; $('tip').hidden = true;
-  try { localStorage.setItem('att_tip', '1'); } catch (e) {}
+  installEvt = null; remember('att_tip', '2'); showTip();
   toast('설치했습니다. 이제 홈 화면의 출퇴근 아이콘으로 여세요.', 'ok');
 });
 $('installBtn').onclick = function () {
   if (!installEvt) return;
   installEvt.prompt();
-  installEvt.userChoice.then(function () { installEvt = null; $('installBtn').hidden = true; });
+  installEvt.userChoice.then(function (c) { installEvt = null; if (!c || c.outcome !== 'accepted') showTip(true); else $('installBtn').hidden = true; });
 };
 var iosSkipped = false;
 function needIosFirst() { return !GAS && IOS && !standalone && !INAPP && !iosSkipped; }
@@ -718,7 +781,7 @@ function regView() {
   $('iosFirst').hidden = !first;
   if (IOS_OTHER) $('iosStep1').innerHTML = '주소창 오른쪽의 <span class="ico">공유 □↑</span> 버튼을 누르세요.';
   $('regForm').hidden = first || (INAPP && !inappSkipped);
-  show('vReg');
+  show('vReg'); showTip();
 }
 $('iosSkip').onclick = function () {
   if (!confirm('여기서 등록하면 나중에 홈 화면 아이콘에서 다시 등록해야 합니다(관리자에게 새 등록번호 필요).\n그래도 여기서 등록할까요?')) return;
@@ -735,6 +798,7 @@ function refresh() {
     offset = r.serverNow - Date.now();
     if (!r.registered) { store(null); token = null; regView(); return; }
     st = r.status; show('vMain'); render();
+    if (!$('locAsk').hidden) checkLoc();   // 설정을 바꾸고 돌아온 경우
   });
 }
 function boot() {
@@ -742,7 +806,7 @@ function boot() {
   token = store();
   setupInapp();
   if (!token) { regView(); return; }
-  refresh().then(showTip).catch(fail);
+  refresh().then(function () { showTip(); if (token) checkLoc(); }).catch(fail);
 }
 document.addEventListener('visibilitychange', function () { if (!document.hidden && st) refresh().catch(function () {}); });
 tick(); setInterval(tick, 1000);
